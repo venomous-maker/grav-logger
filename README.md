@@ -6,7 +6,7 @@ error, syslog, or several at once) and formatters (a human-readable line, or
 one JSON object per line) — Laravel's Log facade and Monolog's handlers, in
 one small package with no runtime underneath it but the standard library.
 
-```grav
+```typescript
 import "std"
 import "grav-logger"
 
@@ -26,7 +26,7 @@ fn main() {
 grav add github.com/venomous-maker/grav-logger
 ```
 
-```grav
+```typescript
 import "grav-logger"
 use logger.*
 ```
@@ -45,7 +45,7 @@ a handler) below a level skips it before building anything — a disabled
 
 ## The facade
 
-```grav
+```typescript
 Logging.toStderr()                                  // the default channel, to standard error
 Logging.toFile("/var/log/app.log")                  // ... or to a file
 Logging.daily("/var/log/app.log", 14)                // ... or rotating daily, 14 days kept
@@ -71,7 +71,7 @@ A `LogChannel` is a name, a level, and a list of `Handler`s; each handler has
 its own level and `Formatter` too, so one channel can send debug detail to a
 file while only warnings and up reach standard error:
 
-```grav
+```typescript
 let app = new LogChannel("app")
 let toFile = new StreamHandler("/var/log/app.log")
 let toStderr = StreamHandler.stderr()
@@ -92,7 +92,7 @@ channel, the message, then `key=value` fields, quoted if a value has a
 space) and `JsonFormatter` (one JSON object per line, for an aggregator that
 parses structured fields instead of a human reading them):
 
-```grav
+```typescript
 let h = new StreamHandler("/var/log/app.jsonl")
 h.formatter = new JsonFormatter()
 ```
@@ -103,7 +103,7 @@ Pass a one-off context map with the call, or `.with(key, value)` for a copy
 of the channel that adds it to every call from then on (the original channel
 is unaffected):
 
-```grav
+```typescript
 app.info("checkout", fields("orderId", 42, "total", 19.99))
 
 let perRequest = app.with("requestId", requestId)
