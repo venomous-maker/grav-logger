@@ -13,7 +13,7 @@ import "grav-logger"
 fn main() {
     Logging.toFile("/var/log/app.log")
     Logging.info("server started")
-    Logging.warning("low disk space", fields("freeMb", 512))
+    Logging.warning("low disk space", "freeMb", 512)
 
     let withRequest = Logging.channel().with("requestId", "abc123")
     withRequest.error("request failed")       // ... request failed requestId=abc123
@@ -21,6 +21,8 @@ fn main() {
 ```
 
 ## Install
+
+Needs Grav 1.24.0-beta.8 or later.
 
 ```bash
 grav add github.com/venomous-maker/grav-logger
@@ -52,18 +54,19 @@ Logging.daily("/var/log/app.log", 14)                // ... or rotating daily, 1
 Logging.setLevel(Level.Warning)
 
 Logging.debug("query"); Logging.info("started"); Logging.notice("...")
-Logging.warning("slow", fields("ms", 420))          // context: HashMap<string, any>
+Logging.warning("slow", "ms", 420, "path", "/x")    // context: names and values in turn ...
+Logging.warning("slow", context)                    // ... or a HashMap<string, any>
 Logging.error("failed")
 Logging.error("request failed", e)                  // an Exception: message, then e.describe()
 Logging.critical("..."); Logging.alert("..."); Logging.emergency("...")
 
 Logging.channel("db").toFile("/var/log/db.log").warning("slow query")   // a named channel
 Logging.useChannel("db")                             // db becomes what Logging.info etc. use
-Logging.stack(["default", "db"]).info("to both")     // fans out to several channels' handlers
+Logging.stack("default", "db").info("to both")       // fans out to several channels' handlers
 ```
 
-Where `fields(...)` is your own small `HashMap<string, any>` builder (or
-build one by hand); there is no dependency on grav-orbit for this.
+A value left without its pair goes under `extra`. Names and values are made into
+a context only when the channel wants the level.
 
 ## Channels, handlers and formatters
 
@@ -83,13 +86,14 @@ app.error("loud in both")
 
 **Handlers**: `StreamHandler` (a file, or `StreamHandler.stderr()`),
 `RotatingFileHandler(path, days)` (a new file each day, old ones pruned),
-`SyslogHandler(ident)`, `StackHandler([h1, h2])` (fans out), `NullHandler`
+`SyslogHandler(ident)`, `StackHandler(h1, h2)` (fans out), `NullHandler`
 (writes nothing). Write your own by implementing `Handler` (`handle(record)`,
 `enabled(level)`).
 
 **Formatters**: `LineFormatter` (the default — a timestamp, the level, the
-channel, the message, then `key=value` fields, quoted if a value has a
-space) and `JsonFormatter` (one JSON object per line, for an aggregator that
+channel, the message, then `key=value` fields, quoted if a value is empty or has a
+space, a quote or a control character, so a value with a line break cannot
+forge a line) and `JsonFormatter` (one JSON object per line, for an aggregator that
 parses structured fields instead of a human reading them):
 
 ```typescript
@@ -99,12 +103,12 @@ h.formatter = new JsonFormatter()
 
 ## Context
 
-Pass a one-off context map with the call, or `.with(key, value)` for a copy
+Pass a one-off context with the call, or `.with(key, value)` for a copy
 of the channel that adds it to every call from then on (the original channel
 is unaffected):
 
 ```typescript
-app.info("checkout", fields("orderId", 42, "total", 19.99))
+app.info("checkout", "orderId", 42, "total", 19.99)
 
 let perRequest = app.with("requestId", requestId)
 perRequest.info("started")      // ... started requestId=abc123
