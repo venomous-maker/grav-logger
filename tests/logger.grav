@@ -33,6 +33,140 @@ test "JsonFormatter" {
              "error api failed 42");
 }
 
+test "JsonFormatter: every kind of value, as a JSON tree would write it" {
+    let ctx = new HashMap<string, any>();
+    ctx.put("int", 42); ctx.put("long", 9007199254740993 as long); ctx.put("neg", -1);
+    ctx.put("float", 1.5); ctx.put("whole", 2.0); ctx.put("small", 1.0e-9); ctx.put("yes", true); ctx.put("no", false);
+    ctx.put("nil", null); ctx.put("text", "a \"q\" \\ \n\t é 😀 \u{1}"); ctx.put("", "empty key"); ctx.put("k\"ey", "x");
+    ctx.put("json", Json.parse("{\"a\":[1,null]}")); ctx.put("list", [1, 2]);
+    let r = new LogRecord(Level.Notice, "line\nbreak \"x\"", "a\"b", ctx);
+    let o = Json.object();
+    o.set("time", logger.stampOf(r.time, true)); o.set("level", "notice"); o.set("channel", "a\"b"); o.set("message", "line\nbreak \"x\"");
+    let c = Json.object();
+    for ((k, v) in ctx) {
+        c.set(k, v == null ? Json.nil() : v is int ? Json.of((v as int) as long) : v is long ? Json.of(v as long) : v is bool ? Json.of(v as bool)
+                 : v is double ? Json.of(v as double) : v is JsonValue ? v as JsonValue : v is string ? Json.of(v as string) : Json.of(str(v)));
+    }
+    o.set("context", c);
+    assertEq(new JsonFormatter().format(r), o.toJson());
+    // No channel, no context, and an empty one.
+    let bare = new LogRecord(Level.Info, "m", "", null);
+    let stamp = logger.stampOf(bare.time, true);
+    assertEq(new JsonFormatter().format(bare), "{\"time\":\"${stamp}\",\"level\":\"info\",\"message\":\"m\"}");
+    bare.context = new HashMap<string, any>();
+    assertEq(new JsonFormatter().format(bare), "{\"time\":\"${stamp}\",\"level\":\"info\",\"message\":\"m\"}");
+}
+
+test "LineFormatter: a value cannot break the line it is on" {
+    let ctx = new HashMap<string, any>();
+    ctx.put("a", "x\n2026-01-01 00:00:00 ERROR     forged"); ctx.put("b", "tab\there"); ctx.put("c", ""); ctx.put("d", "plain,é"); ctx.put("e", 1.5);
+    let line = new LineFormatter().format(new LogRecord(Level.Info, "m", "", ctx));
+    // (a map has no order of its own)
+    for (part in ["a=\"x\\n2026-01-01 00:00:00 ERROR     forged\"", "b=\"tab\\there\"", "c=\"\"", "d=plain,é", "e=1.5"]) {
+        assertEq("${part} ${Str.contains(line, " " + part)}", "${part} true");
+    }
+    assertEq(Str.contains(line, "\n"), false);
+}
+
+// Keeps the records it is given.
+class Keeper implements Handler {
+    public min: Level = Level.Debug
+    public seen: Array<LogRecord> = new Array<LogRecord>()
+    fn enabled(l: Level) -> bool { return l != Level.Off && int(l) >= int(self.min); }
+    fn handle(record: LogRecord) { self.seen.push(record); }
+    fn last() -> string {
+        let r = self.seen[self.seen.size() - 1];
+        let sb = new StringBuilder();
+        sb.append(r.message);
+        if (r.context != null) {
+            let names = r.context.keys();
+            names.sort();
+            for (k in names) { sb.append(" ${k}=${r.context[k]}"); }
+        }
+        return sb.toString();
+    }
+}
+// Counts how often it is turned into text.
+class Costly {
+    public count: int = 0
+    fn toString() -> string { self.count += 1; return "costly"; }
+}
+class Failing implements Formatter {
+    public on: bool = true
+    fn format(record: LogRecord) -> string { if (self.on) { throw new StateError("cannot format"); } return "formatted " + record.message; }
+}
+
+test "names and values in turn, beside a context map" {
+    let k = new Keeper();
+    let ch = new LogChannel("app").addHandler(k);
+    ch.info("plain");                                   assertEq(k.last(), "plain");
+    ch.info("slow", "ms", 420, "path", "/x");           assertEq(k.last(), "slow ms=420 path=/x");
+    ch.warning("one", "n", null);                       assertEq(k.last(), "one n=null");
+    ch.error("odd", "a", 1, "left");                    assertEq(k.last(), "odd a=1 extra=left");
+    ch.log(Level.Alert, "log", 5, true);                assertEq(k.last(), "log 5=true");
+    let ctx = new HashMap<string, any>(); ctx.put("from", "map");
+    ch.notice("map", ctx);                              assertEq(k.last(), "map from=map");
+    let none: HashMap<string, any> = null;
+    ch.notice("null map", none);                        assertEq(k.last(), "null map");
+    try { throw new ValueError("boom"); } catch (e: ValueError) { ch.error("failed", e); }
+    assertEq(Str.startsWith(k.last(), "failed: ValueError"), true);
+    let user = ch.with("user", "ada");
+    user.critical("both", "ms", 1);                     assertEq(k.last(), "both ms=1 user=ada");
+    user.critical("own wins", "user", "bo");            assertEq(k.last(), "own wins user=bo");
+    user.info("only its own");                          assertEq(k.last(), "only its own user=ada");
+    Logging.register("pairs", ch);
+    Logging.useChannel("pairs");
+    Logging.emergency("facade", "a", 1);                assertEq(k.last(), "facade a=1");
+    Logging.stack("pairs", "pairs").info("twice");      assertEq(k.seen.size(), 14);
+    Logging.useChannel("default");
+}
+
+test "a message no handler wants costs no record, and no text" {
+    let k = new Keeper();
+    k.min = Level.Error;
+    let all = new Keeper();
+    let c = new Costly();
+    let ch = new LogChannel("app").addHandler(k);
+    ch.info("quiet", "v", c);
+    ch.level = Level.Error;
+    ch.addHandler(all);
+    ch.info("below the channel's level", "v", c);
+    ch.error("wanted", "v", c);
+    assertEq("${k.seen.size()} ${all.seen.size()} ${c.count}", "1 1 0");
+    let s = new StackHandler(k, all);
+    s.handle(new LogRecord(Level.Error, "stacked", "", null));
+    assertEq("${k.last()} ${all.last()} ${new StackHandler(new Array<Handler>()).enabled(Level.Error)}", "stacked stacked false");
+}
+
+test "a formatter that throws does not leave a rotating file locked" {
+    let dir = "${Dir.temp()}/grav-logger-lock-${Process.pid()}";
+    Dir.create(dir);
+    let h = new RotatingFileHandler(dir + "/app.log");
+    let f = new Failing();
+    h.formatter = f;
+    let threw = false;
+    try { h.handle(new LogRecord(Level.Info, "one", "", null)); } catch (e: StateError) { threw = true; }
+    f.on = false;
+    let done = new CountDownLatch(1);
+    Thread.spawn(fn() { h.handle(new LogRecord(Level.Info, "two", "", null)); done.countDown(); }).detach();
+    assertEq("${threw} ${done.waitFor(3000)}", "true true");
+    assertEq(readFile(dir + "/app-" + DateTime.now().date() + ".log"), "formatted two\n");
+    Dir.removeAll(dir);
+}
+
+test "threads on one channel: every line whole, none lost" {
+    let path = "${Dir.temp()}/grav-logger-threads-${Process.pid()}.log";
+    new File(path).delete();
+    let ch = new LogChannel("t").addHandler(new StreamHandler(path)).with("app", "x");
+    let threads = new Array<Thread>();
+    for (t in 0..4) { threads.push(Thread.spawn(fn() { for (i in 0..500) { ch.info("line", "t", t, "i", i); } })); }
+    for (th in threads) { th.join(); }
+    let good = 0;
+    for (l in Str.split(readFile(path), "\n")) { if (Str.contains(l, " INFO      [t] line ") && Str.contains(l, " app=x") && Str.contains(l, " t=") && Str.contains(l, " i=") && Str.split(l, " ").size() > 8 && Str.count(l, "INFO") == 1) { good += 1; } }
+    assertEq(good, 2000);
+    new File(path).delete();
+}
+
 test "levels: parseLevel, and enabled()" {
     assertEq("${parseLevel("Warning", Level.Debug)} ${parseLevel("warn", Level.Debug)} ${parseLevel("nope", Level.Critical)}",
              "Warning Warning Critical");
