@@ -5,9 +5,9 @@ import "std"
 import "../src/all.grav"
 use logger.*
 
-fn main() {
-    let n = Integer.parseOr(argc() > 1 ? argv(1) : "20000", 20000) as int;
-    let path = argc() > 2 ? argv(2) : "/tmp/grav_logger_bench.log";
+fn main(args: Array<string>) {
+    let n = Integer.parseOr(args.isEmpty() ? "20000" : args[0], 20000) as int;
+    let path = args.size() > 1 ? args[1] : "/tmp/grav_logger_bench.log";
     new File(path).delete();
 
     let ch = new LogChannel("bench").addHandler(new StreamHandler(path));

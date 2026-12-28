@@ -1,0 +1,33 @@
+// paths.grav — the logger's hot paths one by one, n lines each, in milliseconds:
+// a line with a two-field context, the same as JSON, a channel made by with(), and
+// a line that no handler wants. See bench/README.md.
+import "std"
+import "../src/all.grav"
+use logger.*
+
+fn time(n: int, f: fn(int)) -> double {
+    let t0 = Time.monotonicNs();
+    for (i in 0..n) { f(i); }
+    return ((Time.monotonicNs() - t0) as double) / 1000000.0;
+}
+
+fn main(args: Array<string>) {
+    let n = Integer.parseOr(args.isEmpty() ? "50000" : args[0], 50000) as int;
+    let out = new StreamHandler(args.size() > 1 ? args[1] : "/dev/null");
+    let json = new StreamHandler(args.size() > 1 ? args[1] : "/dev/null");
+    json.formatter = new JsonFormatter();
+    let quiet = new StreamHandler("/dev/null");
+    quiet.minLevel = Level.Error;
+    let ctx = new HashMap<string, any>();
+    ctx.put("id", 7);
+    ctx.put("path", "/users/7");
+    let a = new LogChannel("bench").addHandler(out);
+    let b = new LogChannel("bench").addHandler(json);
+    let c = a.with("requestId", "abc123").with("user", "ada");
+    let d = new LogChannel("bench").addHandler(quiet);
+    let line = time(n, fn(i: int) { a.info("request handled", ctx); });
+    let asJson = time(n, fn(i: int) { b.info("request handled", ctx); });
+    let with = time(n, fn(i: int) { c.info("request handled"); });
+    let unwanted = time(n, fn(i: int) { d.info("request handled", ctx); });
+    print("line ${line} json ${asJson} with ${with} unwanted ${unwanted}");
+}
