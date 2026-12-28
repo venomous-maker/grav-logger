@@ -7,24 +7,24 @@ import "logger.grav"
 namespace logger {
 
     %{
+    #include <string.h>
     #include <syslog.h>
-    static void grav_syslog_open(const char* ident) { openlog(ident, LOG_PID, LOG_USER); }
+    /* openlog keeps the pointer it is given, not the text, for as long as the program logs:
+       a copy that is never freed (one for each handler made). */
+    static void grav_syslog_open(const char* ident) { openlog(strdup(ident), LOG_PID, LOG_USER); }
     static void grav_syslog_write(int priority, const char* line) { syslog(priority, "%s", line); }
     %}
 
     class SyslogHandler implements Handler {
         public minLevel: Level
         public formatter: Formatter
-        private opened: bool
 
         // `ident` tags each line (as the process name usually does); opened once,
         // the first time this handler writes.
         constructor(ident: string) {
             self.minLevel = Level.Debug;
             self.formatter = new LineFormatter();
-            self.opened = false;
             %{ grav_syslog_open(ident); %};
-            self.opened = true;
         }
 
         fn enabled(l: Level) -> bool { return l != Level.Off && int(l) >= int(self.minLevel); }

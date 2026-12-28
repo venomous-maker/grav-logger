@@ -25,6 +25,13 @@ namespace logger {
         if (iso && n > 10) r[10] = 'T';
         return r;
     }
+    /* Whether a field's text needs no quotes: not empty, and no space, quote or control character. */
+    static int grav_log_bare(const char* s) {
+        const unsigned char* p = (const unsigned char*)s;
+        if (!*p) return 0;
+        for (; *p; p++) if (*p <= 32 || *p == 34 || *p == 127) return 0;
+        return 1;
+    }
     %}
 
     // The record's time as text: `iso` puts a 'T' between date and time.
@@ -92,8 +99,8 @@ namespace logger {
     // "2026-11-13 09:30:00 INFO  [channel] message key=value key2=\"two words\""
     // (no trailing newline: the handler adds it).
     class LineFormatter implements Formatter {
-        // Fields print as `str(v)`, quoted when that text has a space, a quote,
-        // or is empty.
+        // Fields print as `str(v)`, quoted when that text is empty or has a space, a quote
+        // or a control character: a value with a line break cannot forge a line.
         fn format(record: LogRecord) -> string {
             let sb = new StringBuilder();
             sb.reserve(64 + record.message.length);
@@ -103,7 +110,12 @@ namespace logger {
             if (record.channel != "") { sb.append(" [").append(record.channel).appendChar(93); }
             sb.appendChar(32).append(record.message);
             if (record.context != null) {
-                for ((k, v) in record.context) { sb.appendChar(32).append(k).appendChar(61).append(LineFormatter.fieldText(v)); }
+                for ((k, v) in record.context) {
+                    sb.appendChar(32).append(k).appendChar(61);
+                    if (v is int) { sb.appendInt((v as int) as long); }          // (no string made for a whole number)
+                    else if (v is long) { sb.appendInt(v as long); }
+                    else { sb.append(LineFormatter.fieldText(v)); }
+                }
             }
             return sb.toString();
         }
@@ -121,10 +133,8 @@ namespace logger {
             };
         }
         private static fn fieldText(v: any) -> string {
-            if (v is int || v is long) { return str(v); } // (never quoted)
             let s = str(v);
-            if (s == "" || Str.contains(s, " ") || Str.contains(s, "\"")) { return __repr(s); }
-            return s;
+            return (%{ grav_log_bare(s) %} as bool) ? s : __repr(s);
         }
     }
 
@@ -132,28 +142,34 @@ namespace logger {
     // aggregator that parses structured fields instead of a human reading them.
     class JsonFormatter implements Formatter {
         fn format(record: LogRecord) -> string {
-            let o = Json.object();
-            o.set("time", logger.stampOf(record.time, true));
-            o.set("level", logger.levelName(record.level));
-            if (record.channel != "") { o.set("channel", record.channel); }
-            o.set("message", record.message);
-            if (record.context != null && record.context.size() > 0) {
-                let c = Json.object();
-                for ((k, v) in record.context) { c.set(k, JsonFormatter.toJson(v)); }
-                o.set("context", c);
+            // (written straight into one buffer, with no JSON tree built for it)
+            let sb = new StringBuilder();
+            sb.reserve(96 + record.message.length);
+            sb.append("{\"time\":\"").append(logger.stampOf(record.time, true));
+            sb.append("\",\"level\":\"").append(logger.levelName(record.level)).appendChar(34);
+            if (record.channel != "") { sb.append(",\"channel\":").append(Json.quote(record.channel)); }
+            sb.append(",\"message\":").append(Json.quote(record.message));
+            if (record.context != null && !record.context.isEmpty()) {
+                let sep = ",\"context\":{";
+                for ((k, v) in record.context) {
+                    sb.append(sep).append(Json.quote(k)).appendChar(58);
+                    JsonFormatter.write(sb, v);
+                    sep = ",";
+                }
+                sb.appendChar(125);
             }
-            return o.toJson();
+            return sb.appendChar(125).toString();
         }
-        private static fn toJson(v: any) -> JsonValue {
-            if (v == null) { return Json.nil(); }
-            if (v is bool) { return Json.of(v as bool); }
-            if (v is long) { return Json.of(v as long); }
-            if (v is int) { return Json.of((v as int) as long); }
-            if (v is float) { return Json.of(v as float); }
-            if (v is double) { return Json.of(v as double); }
-            if (v is string) { return Json.of(v as string); }
-            if (v is JsonValue) { return v as JsonValue; }
-            return Json.of(str(v));            // anything else (an exception, an object): its text
+        private static fn write(sb: StringBuilder, v: any) {
+            if (v == null) { sb.append("null"); }
+            else if (v is string) { sb.append(Json.quote(v as string)); }
+            else if (v is int) { sb.appendInt((v as int) as long); }
+            else if (v is long) { sb.appendInt(v as long); }
+            else if (v is bool) { sb.appendBool(v as bool); }
+            else if (v is float) { sb.append(Json.of(v as float).toJson()); }
+            else if (v is double) { sb.append(Json.of(v as double).toJson()); }
+            else if (v is JsonValue) { sb.append((v as JsonValue).toJson()); }
+            else { sb.append(Json.quote(str(v))); }          // anything else (an exception, an object): its text
         }
     }
 
@@ -213,6 +229,10 @@ namespace logger {
     class StackHandler implements Handler {
         public handlers: Array<Handler>
         constructor(handlers: Array<Handler>) { self.handlers = handlers; }
+        constructor(...handlers: Handler) {
+            self.handlers = new Array<Handler>();
+            for (h in handlers) { self.handlers.push(h); }
+        }
         fn enabled(l: Level) -> bool {
             for (h in self.handlers) { if (h.enabled(l)) { return true; } }
             return false;

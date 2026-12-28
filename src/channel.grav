@@ -40,26 +40,54 @@ namespace logger {
 
         fn log(l: Level, message: string, context: HashMap<string, any> = null) {
             if (!self.enabled(l)) { return; }
-            let record = new LogRecord(l, message, self.name, self.mergeContext(context));
-            for (h in self.handlers) { h.handle(record); }
+            // (built only once a handler wants it)
+            let record: LogRecord = null;
+            for (h in self.handlers) {
+                if (!h.enabled(l)) { continue; }
+                if (record == null) { record = new LogRecord(l, message, self.name, self.mergeContext(context)); }
+                h.handle(record);
+            }
+        }
+        // The same with the context as names and values in turn: log(l, "slow", "ms", 420).
+        fn log(l: Level, message: string, ...fields: any) {
+            if (self.enabled(l)) { self.log(l, message, LogChannel.fieldMap(...fields)); }
+        }
+        // Names and values in turn, as a context map (a value left over goes under "extra").
+        private static fn fieldMap(...fields: any) -> HashMap<string, any> {
+            let n = fields.length;
+            if (n == 0) { return null; }               // (a plain info("...") comes here too)
+            let out = new HashMap<string, any>();
+            for (i in 0..n / 2) { out.put(str(fields[i * 2]), fields[i * 2 + 1]); }
+            if (n % 2 == 1) { out.put("extra", fields[n - 1]); }
+            return out;
         }
         private fn mergeContext(context: HashMap<string, any>) -> HashMap<string, any> {
             if (self.baseContext == null) { return context; }
+            if (context == null) { return self.baseContext; }
             let out = new HashMap<string, any>();
             for ((k, v) in self.baseContext) { out.put(k, v); }
-            if (context != null) { for ((k, v) in context) { out.put(k, v); } }
+            for ((k, v) in context) { out.put(k, v); }
             return out;
         }
 
+        // Each takes a context map, or names and values in turn: info("slow", "ms", 420).
         fn debug(message: string, context: HashMap<string, any> = null) { self.log(Level.Debug, message, context); }
+        fn debug(message: string, ...fields: any) { if (self.enabled(Level.Debug)) { self.log(Level.Debug, message, LogChannel.fieldMap(...fields)); } }
         fn info(message: string, context: HashMap<string, any> = null) { self.log(Level.Info, message, context); }
+        fn info(message: string, ...fields: any) { if (self.enabled(Level.Info)) { self.log(Level.Info, message, LogChannel.fieldMap(...fields)); } }
         fn notice(message: string, context: HashMap<string, any> = null) { self.log(Level.Notice, message, context); }
+        fn notice(message: string, ...fields: any) { if (self.enabled(Level.Notice)) { self.log(Level.Notice, message, LogChannel.fieldMap(...fields)); } }
         fn warning(message: string, context: HashMap<string, any> = null) { self.log(Level.Warning, message, context); }
+        fn warning(message: string, ...fields: any) { if (self.enabled(Level.Warning)) { self.log(Level.Warning, message, LogChannel.fieldMap(...fields)); } }
         fn error(message: string, context: HashMap<string, any> = null) { self.log(Level.Error, message, context); }
+        fn error(message: string, ...fields: any) { if (self.enabled(Level.Error)) { self.log(Level.Error, message, LogChannel.fieldMap(...fields)); } }
         // Logs an exception at Error level: the message, then its describe().
         fn error(message: string, e: Exception) { self.log(Level.Error, message + ": " + e.describe()); }
         fn critical(message: string, context: HashMap<string, any> = null) { self.log(Level.Critical, message, context); }
+        fn critical(message: string, ...fields: any) { if (self.enabled(Level.Critical)) { self.log(Level.Critical, message, LogChannel.fieldMap(...fields)); } }
         fn alert(message: string, context: HashMap<string, any> = null) { self.log(Level.Alert, message, context); }
+        fn alert(message: string, ...fields: any) { if (self.enabled(Level.Alert)) { self.log(Level.Alert, message, LogChannel.fieldMap(...fields)); } }
         fn emergency(message: string, context: HashMap<string, any> = null) { self.log(Level.Emergency, message, context); }
+        fn emergency(message: string, ...fields: any) { if (self.enabled(Level.Emergency)) { self.log(Level.Emergency, message, LogChannel.fieldMap(...fields)); } }
     }
 }
