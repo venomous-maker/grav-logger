@@ -6,6 +6,38 @@ compiler versions it builds with.
 
 ## Unreleased
 
+### Requirements
+
+- Needs grav 1.24.0-beta.8 or later.
+
+### Added
+
+- Context as names and values in turn, beside the map: `info("slow", "ms", 420)`,
+  on `LogChannel` and `Logging`, and `log(level, message, ...)`.
+- `Logging.stack("a", "b")` and `new StackHandler(h1, h2)`, beside the arrays.
+
+### Changed
+
+- `LineFormatter` also quotes a value with a control character (it did for a space, a
+  quote and an empty value): a value with a line break could forge a line of its own.
+
+### Fixed
+
+- `RotatingFileHandler` stayed locked for good when a formatter threw or the day's file
+  could not be opened: the next line, on any thread, waited forever.
+- `SyslogHandler` gave `openlog` a pointer to its name that could be freed while syslog
+  still used it.
+
+### Performance
+
+- `JsonFormatter` writes into one buffer instead of building a JSON tree (same output):
+  40% fewer instructions a line, 237 to 130 ms for 50,000 lines (median of 25).
+- `with()`: a call without a context of its own no longer copies the channel's: about
+  a third fewer instructions, 150 to 94 ms.
+- A message that no handler wants builds no record: 9.4 to 2.0 ms.
+- `LineFormatter` makes no string for a whole number: 6% fewer instructions, which does
+  not show in the time of a benchmark that writes to a file.
+
 ## 0.2.2 (2026-12-09)
 
 - Needs grav 1.15.0 or later: with 1.14, the standard library's `Pool` and

@@ -38,24 +38,26 @@ namespace logger {
             if (!self.enabled(record.level)) { return; }
             let t = record.time.unix();
             self.lock.lock();
-            if (self.current == null || t < self.dayStart || t >= self.dayEnd) {
-                let date = record.time.date();
-                if (date != self.currentDate) {
-                    if (self.current != null) { self.current.close(); }
-                    self.current = new StreamHandler(self.pathFor(date));
-                    self.current.minLevel = Level.Debug;       // this handler already filtered by level
-                    self.currentDate = date;
-                    if (self.days > 0) { self.prune(record.time); }
+            // (a formatter that throws, or a file that cannot be opened, must not keep the lock)
+            try {
+                if (self.current == null || t < self.dayStart || t >= self.dayEnd) {
+                    let date = record.time.date();
+                    if (date != self.currentDate) {
+                        if (self.current != null) { self.current.close(); }
+                        self.current = new StreamHandler(self.pathFor(date));
+                        self.current.minLevel = Level.Debug;       // this handler already filtered by level
+                        self.currentDate = date;
+                        if (self.days > 0) { self.prune(record.time); }
+                    }
+                    let y = record.time.year();
+                    let m = record.time.month();
+                    let d = record.time.day();
+                    self.dayStart = DateTime.of(y, m, d).unix();
+                    self.dayEnd = DateTime.of(y, m, d + 1).unix();  // (day 32 rolls into the next month)
                 }
-                let y = record.time.year();
-                let m = record.time.month();
-                let d = record.time.day();
-                self.dayStart = DateTime.of(y, m, d).unix();
-                self.dayEnd = DateTime.of(y, m, d + 1).unix();  // (day 32 rolls into the next month)
-            }
-            self.current.formatter = self.formatter;
-            self.current.handle(record);
-            self.lock.unlock();
+                self.current.formatter = self.formatter;
+                self.current.handle(record);
+            } finally { self.lock.unlock(); }
         }
         private fn pathFor(date: string) -> string {
             let dot = Str.lastIndexOf(self.basePath, ".");

@@ -4,7 +4,7 @@
 //
 //   Logging.toStderr()                               // the default channel, writing to stderr
 //   Logging.info("server started")
-//   Logging.channel("db").toFile("/var/log/db.log").warning("slow query", fields("ms", 420))
+//   Logging.channel("db").toFile("/var/log/db.log").warning("slow query", "ms", 420)
 //   Logging.register("audit", new LogChannel("audit").addHandler(someHandler))
 import "std"
 import "logger.grav"
@@ -39,6 +39,11 @@ namespace logger {
             for (n in names) { for (h in Logging.channel(n).handlers) { combined.handlers.push(h); } }
             return combined;
         }
+        static fn stack(...names: string) -> LogChannel {
+            let all = new Array<string>();
+            for (n in names) { all.push(n); }
+            return Logging.stack(all);
+        }
         // The level a new channel starts at: GRAV_LOG (debug, info, notice,
         // warning, error, critical, alert, emergency, off) or Info.
         static fn defaultLevel() -> Level { return parseLevel(env("GRAV_LOG"), Level.Info); }
@@ -51,13 +56,21 @@ namespace logger {
 
         // ── the default channel, forwarded ───────────────────────────────────────
         static fn debug(message: string, context: HashMap<string, any> = null) { Logging.channel().debug(message, context); }
+        static fn debug(message: string, ...fields: any) { Logging.channel().debug(message, ...fields); }
         static fn info(message: string, context: HashMap<string, any> = null) { Logging.channel().info(message, context); }
+        static fn info(message: string, ...fields: any) { Logging.channel().info(message, ...fields); }
         static fn notice(message: string, context: HashMap<string, any> = null) { Logging.channel().notice(message, context); }
+        static fn notice(message: string, ...fields: any) { Logging.channel().notice(message, ...fields); }
         static fn warning(message: string, context: HashMap<string, any> = null) { Logging.channel().warning(message, context); }
+        static fn warning(message: string, ...fields: any) { Logging.channel().warning(message, ...fields); }
         static fn error(message: string, context: HashMap<string, any> = null) { Logging.channel().error(message, context); }
+        static fn error(message: string, ...fields: any) { Logging.channel().error(message, ...fields); }
         static fn error(message: string, e: Exception) { Logging.channel().error(message, e); }
         static fn critical(message: string, context: HashMap<string, any> = null) { Logging.channel().critical(message, context); }
+        static fn critical(message: string, ...fields: any) { Logging.channel().critical(message, ...fields); }
         static fn alert(message: string, context: HashMap<string, any> = null) { Logging.channel().alert(message, context); }
+        static fn alert(message: string, ...fields: any) { Logging.channel().alert(message, ...fields); }
         static fn emergency(message: string, context: HashMap<string, any> = null) { Logging.channel().emergency(message, context); }
+        static fn emergency(message: string, ...fields: any) { Logging.channel().emergency(message, ...fields); }
     }
 }

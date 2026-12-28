@@ -8,9 +8,9 @@ does for this without pulling in a framework and Monolog), and
 20,000 log lines, each flushed before the next.
 
 ```bash
-grav bench.grav --release -o logger_bench --emit bin && ./logger_bench 20000 /tmp/out.log
-php bench.php 20000 /tmp/out.log
-python3 bench.py 20000 /tmp/out.log
+grav bench.grav --release -o logger_bench --emit bin && ./logger_bench 20000 out.log
+php bench.php 20000 out.log
+python3 bench.py 20000 out.log
 ```
 
 ## Results
@@ -34,3 +34,18 @@ the same work.
 Memory is the clear difference: grav-logger peaks at about a tenth of
 PHP's and under a third of Python's, for the same 20,000 lines — no
 interpreter or framework runtime underneath it.
+
+## The paths one by one
+
+[`paths.grav`](paths.grav) logs 50,000 lines to `/dev/null` on each path, so the write
+hardly counts. Median (best) of 25 interleaved runs in milliseconds, on a busy machine:
+
+| | 0.2.2 | now |
+|---|---:|---:|
+| a line, two fields | 111 (73) | 86 (67) |
+| the same as JSON | 237 (140) | 130 (92) |
+| a channel made by `with()` | 150 (101) | 94 (71) |
+| a line no handler wants | 9.4 (6.3) | 2.0 (1.4) |
+
+`bench.grav` itself, which writes and flushes a file, did not change beyond the noise
+(median 72 and 70 ms).
