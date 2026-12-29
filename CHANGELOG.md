@@ -19,6 +19,7 @@ compiler versions it builds with.
 
 - `JsonFormatter` cut a whole number past 32 bits in the context to its low 32 bits (an id of
   1735689600123456, a time in microseconds). It is written whole.
+- `LineFormatter` did the same to a whole number in its `key=value` fields.
 
 ## 0.3.0 (2026-12-29)
 
