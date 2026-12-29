@@ -112,8 +112,7 @@ namespace logger {
             if (record.context != null) {
                 for ((k, v) in record.context) {
                     sb.appendChar(32).append(k).appendChar(61);
-                    if (v is int) { sb.appendInt((v as int) as long); }          // (no string made for a whole number)
-                    else if (v is long) { sb.appendInt(v as long); }
+                    if (v is long) { sb.appendInt(v as long); }                  // (no string made for a whole number; an int is one too)
                     else { sb.append(LineFormatter.fieldText(v)); }
                 }
             }
@@ -147,29 +146,18 @@ namespace logger {
             sb.reserve(96 + record.message.length);
             sb.append("{\"time\":\"").append(logger.stampOf(record.time, true));
             sb.append("\",\"level\":\"").append(logger.levelName(record.level)).appendChar(34);
-            if (record.channel != "") { sb.append(",\"channel\":").append(Json.quote(record.channel)); }
-            sb.append(",\"message\":").append(Json.quote(record.message));
+            if (record.channel != "") { Json.write(sb.append(",\"channel\":"), record.channel); }
+            Json.write(sb.append(",\"message\":"), record.message);
             if (record.context != null && !record.context.isEmpty()) {
                 let sep = ",\"context\":{";
                 for ((k, v) in record.context) {
-                    sb.append(sep).append(Json.quote(k)).appendChar(58);
-                    JsonFormatter.write(sb, v);
+                    Json.write(sb.append(sep), k).appendChar(58);
+                    Json.write(sb, v);                       // (what is no JSON value, an exception say: its text)
                     sep = ",";
                 }
                 sb.appendChar(125);
             }
             return sb.appendChar(125).toString();
-        }
-        private static fn write(sb: StringBuilder, v: any) {
-            if (v == null) { sb.append("null"); }
-            else if (v is string) { sb.append(Json.quote(v as string)); }
-            else if (v is int) { sb.appendInt((v as int) as long); }
-            else if (v is long) { sb.appendInt(v as long); }
-            else if (v is bool) { sb.appendBool(v as bool); }
-            else if (v is float) { sb.append(Json.of(v as float).toJson()); }
-            else if (v is double) { sb.append(Json.of(v as double).toJson()); }
-            else if (v is JsonValue) { sb.append((v as JsonValue).toJson()); }
-            else { sb.append(Json.quote(str(v))); }          // anything else (an exception, an object): its text
         }
     }
 

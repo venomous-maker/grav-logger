@@ -22,7 +22,7 @@ fn main() {
 
 ## Install
 
-Needs Grav 1.24.0-beta.8 or later.
+Needs Grav 1.25.0 or later.
 
 ```bash
 grav add github.com/venomous-maker/grav-logger

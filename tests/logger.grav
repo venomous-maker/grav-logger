@@ -44,7 +44,7 @@ test "JsonFormatter: every kind of value, as a JSON tree would write it" {
     o.set("time", logger.stampOf(r.time, true)); o.set("level", "notice"); o.set("channel", "a\"b"); o.set("message", "line\nbreak \"x\"");
     let c = Json.object();
     for ((k, v) in ctx) {
-        c.set(k, v == null ? Json.nil() : v is int ? Json.of((v as int) as long) : v is long ? Json.of(v as long) : v is bool ? Json.of(v as bool)
+        c.set(k, v == null ? Json.nil() : v is long ? Json.of(v as long) : v is bool ? Json.of(v as bool)
                  : v is double ? Json.of(v as double) : v is JsonValue ? v as JsonValue : v is string ? Json.of(v as string) : Json.of(str(v)));
     }
     o.set("context", c);
@@ -55,6 +55,26 @@ test "JsonFormatter: every kind of value, as a JSON tree would write it" {
     assertEq(new JsonFormatter().format(bare), "{\"time\":\"${stamp}\",\"level\":\"info\",\"message\":\"m\"}");
     bare.context = new HashMap<string, any>();
     assertEq(new JsonFormatter().format(bare), "{\"time\":\"${stamp}\",\"level\":\"info\",\"message\":\"m\"}");
+}
+
+test "JsonFormatter: whole numbers past 32 bits are written whole" {
+    let ctx = new HashMap<string, any>();
+    ctx.put("id", 1735689600123456 as long);
+    let r = new LogRecord(Level.Info, "m", "", ctx);
+    assert(Str.endsWith(new JsonFormatter().format(r), "\"context\":{\"id\":1735689600123456}}"));
+    ctx.put("id", -9223372036854775807 as long);
+    assert(Str.endsWith(new JsonFormatter().format(r), "\"context\":{\"id\":-9223372036854775807}}"));
+}
+
+test "LineFormatter: whole numbers past 32 bits are written whole" {
+    let ctx = new HashMap<string, any>();
+    ctx.put("id", 1735689600123456 as long);
+    let r = new LogRecord(Level.Info, "m", "", ctx);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=1735689600123456"), new LineFormatter().format(r));
+    ctx.put("id", -9223372036854775807 as long);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=-9223372036854775807"), new LineFormatter().format(r));
+    ctx.put("id", 42);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=42"), new LineFormatter().format(r));
 }
 
 test "LineFormatter: a value cannot break the line it is on" {
