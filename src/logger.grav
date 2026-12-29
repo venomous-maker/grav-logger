@@ -112,8 +112,7 @@ namespace logger {
             if (record.context != null) {
                 for ((k, v) in record.context) {
                     sb.appendChar(32).append(k).appendChar(61);
-                    if (v is int) { sb.appendInt((v as int) as long); }          // (no string made for a whole number)
-                    else if (v is long) { sb.appendInt(v as long); }
+                    if (v is long) { sb.appendInt(v as long); }                  // (no string made for a whole number; an int is one too)
                     else { sb.append(LineFormatter.fieldText(v)); }
                 }
             }
