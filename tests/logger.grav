@@ -66,6 +66,17 @@ test "JsonFormatter: whole numbers past 32 bits are written whole" {
     assert(Str.endsWith(new JsonFormatter().format(r), "\"context\":{\"id\":-9223372036854775807}}"));
 }
 
+test "LineFormatter: whole numbers past 32 bits are written whole" {
+    let ctx = new HashMap<string, any>();
+    ctx.put("id", 1735689600123456 as long);
+    let r = new LogRecord(Level.Info, "m", "", ctx);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=1735689600123456"), new LineFormatter().format(r));
+    ctx.put("id", -9223372036854775807 as long);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=-9223372036854775807"), new LineFormatter().format(r));
+    ctx.put("id", 42);
+    assert(Str.endsWith(new LineFormatter().format(r), " id=42"), new LineFormatter().format(r));
+}
+
 test "LineFormatter: a value cannot break the line it is on" {
     let ctx = new HashMap<string, any>();
     ctx.put("a", "x\n2026-01-01 00:00:00 ERROR     forged"); ctx.put("b", "tab\there"); ctx.put("c", ""); ctx.put("d", "plain,é"); ctx.put("e", 1.5);
