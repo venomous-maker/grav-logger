@@ -6,6 +6,20 @@ compiler versions it builds with.
 
 ## Unreleased
 
+### Requirements
+
+- Needs grav 1.25.0 or later.
+
+### Changed
+
+- `JsonFormatter` writes each line with the standard library's `Json.write`, with no string made per value: about
+  18% fewer instructions a line. Apart from the fix below, the lines are byte for byte the same.
+
+### Fixed
+
+- `JsonFormatter` cut a whole number past 32 bits in the context to its low 32 bits (an id of
+  1735689600123456, a time in microseconds). It is written whole.
+
 ## 0.3.0 (2026-12-29)
 
 ### Requirements
